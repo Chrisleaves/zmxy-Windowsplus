@@ -1,16 +1,19 @@
 #!/usr/bin/env python3
-"""Build the isolated windowsplus wrapper from the pinned original zmair.swf.
+"""Build the isolated windowsplus wrapper from the read-only original zmair.swf.
 
 The original 4399 SWF is never written. We patch only a derived copy:
-  * append five constants (leave all existing pool indices valid);
-  * replace the empty onDeactivate handler with two Stage assignments:
-        stage.scaleMode = "showAll"; stage.align = "";
-  * register that handler on Stage.ENTER_FRAME by appending one call before
-    the wrapper constructor's final return.
-
-This is deliberately tiny. Recompiling the decompiled proprietary wrapper with
-FFDec produced VerifyError #1024, whereas this targeted ABC patch leaves every
-other original method, code path, embedded pay/login asset and component intact.
+  * append strings/multinames while preserving every original pool index;
+  * replace the empty onDeactivate handler so it keeps Stage aligned top-left
+    (stage.scaleMode = "noScale", stage.align = "TL") and sizes HTMLLoader
+    directly to exact client pixels (stage.stageWidth x stage.stageHeight,
+    eliminating hardcoded border/titlebar pixel offsets);
+  * apply a display-only DOM viewport fitter in zoom mode that uniformly scales
+    and centers both the Flash game page (#left_box / #flashgame1 / <object>)
+    and the 4399 portal homepage (.content) without touching any game logic,
+    network data, cookies, login dialogs, or user data;
+  * register the handler on both Stage.ENTER_FRAME and Stage.RESIZE so
+    maximize, restore, drag-resize, minimize-recovery, and page navigation all
+    re-fit symmetrically.
 """
 from __future__ import annotations
 
@@ -23,6 +26,58 @@ from pathlib import Path
 
 
 ORIGINAL_SHA256 = "A893F0FAD5197ACD72F5733A2CBF3D0AFEE4AA6E4C9F29CF45469B57B0444A01"
+
+# Display-only ES3/WebKit-533 viewport adapter:
+# - Uses exact HTMLLoader client size (window.innerWidth / innerHeight), zero hardcoded DPI/border offsets.
+# - Skips invalid/minimized dimensions (< 64px) to prevent negative/zero sizes.
+# - Caches last applied key to avoid per-frame DOM thrashing.
+# - Scales Flash game pages (#left_box + #flashgame1/<object>) and portal homepage (.content)
+#   uniformly and centers them horizontally + vertically without transforming <body>/<html>
+#   so native login/payment overlays stay properly positioned and interactive.
+VIEWPORT_FIT_JS = (
+    b"(function(){"
+    b"var d=document.documentElement,bd=document.body;"
+    b"if(!d||!bd){return;}"
+    b"var w=window.innerWidth||d.clientWidth||0,h=window.innerHeight||d.clientHeight||0;"
+    b"if(w<64||h<64){return;}"
+    b"var o=document.getElementsByTagName('object'),e=document.getElementById('flashgame1'),b=document.getElementById('left_box');"
+    b"if(e||o.length){"
+    b"var ref=b||e||o[0];"
+    b"var bw=parseFloat(ref.getAttribute('data-wp-bw'))||ref.offsetWidth||940;"
+    b"var bh=parseFloat(ref.getAttribute('data-wp-bh'))||ref.offsetHeight||590;"
+    b"if(!ref.getAttribute('data-wp-bw')){ref.setAttribute('data-wp-bw',bw);ref.setAttribute('data-wp-bh',bh);}"
+    b"var s=Math.min(w/bw,h/bh),tw=Math.floor(bw*s),th=Math.floor(bh*s);"
+    b"var ox=Math.floor((w-tw)/2),oy=Math.floor((h-th)/2);"
+    b"var key='g:'+w+'x'+h+':'+tw+'x'+th+':'+ox+','+oy;"
+    b"if(window.__wpLast===key){return;}"
+    b"window.__wpLast=key;"
+    b"d.style.overflow='hidden';d.style.margin='0px';d.style.padding='0px';d.style.width='100%';d.style.height='100%';"
+    b"bd.style.overflow='hidden';bd.style.margin='0px';bd.style.padding='0px';bd.style.width='100%';bd.style.height='100%';bd.style.backgroundColor='#000';"
+    b"if(b){b.style.position='fixed';b.style.left=ox+'px';b.style.top=oy+'px';b.style.margin='0px';b.style.width=tw+'px';b.style.height=th+'px';b.style.overflow='hidden';}"
+    b"if(e){e.style.width=tw+'px';e.style.height=th+'px';e.setAttribute('width',tw);e.setAttribute('height',th);}"
+    b"for(var i=0;i<o.length;i++){o[i].style.width=tw+'px';o[i].style.height=th+'px';o[i].setAttribute('width',tw);o[i].setAttribute('height',th);}"
+    b"var f=document.getElementById('flashgame');"
+    b"if(f){f.style.width=tw+'px';f.style.height=th+'px';f.setAttribute('width',tw);f.setAttribute('height',th);}"
+    b"return;"
+    b"}"
+    b"var c=null;"
+    b"if(document.getElementsByClassName){var cs=document.getElementsByClassName('content');if(cs&&cs.length){c=cs[0];}}"
+    b"if(!c){var ds=document.getElementsByTagName('div');for(var j=0;j<ds.length;j++){if((' '+ds[j].className+' ').indexOf(' content ')>=0){c=ds[j];break;}}}"
+    b"if(!c){return;}"
+    b"var cw=parseFloat(c.getAttribute('data-wp-bw'))||c.offsetWidth||940;"
+    b"var ch=parseFloat(c.getAttribute('data-wp-bh'))||c.offsetHeight||590;"
+    b"if(!c.getAttribute('data-wp-bw')){c.setAttribute('data-wp-bw',cw);c.setAttribute('data-wp-bh',ch);}"
+    b"var hs=Math.min(w/cw,h/ch),htw=cw*hs,hth=ch*hs;"
+    b"var hox=Math.floor((w-htw)/2),hoy=Math.floor((h-hth)/2);"
+    b"var hkey='h:'+w+'x'+h+':'+hs.toFixed(4)+':'+hox+','+hoy;"
+    b"if(window.__wpLast===hkey){return;}"
+    b"window.__wpLast=hkey;"
+    b"d.style.overflow='hidden';d.style.margin='0px';d.style.padding='0px';d.style.width='100%';d.style.height='100%';"
+    b"bd.style.overflow='hidden';bd.style.margin='0px';bd.style.padding='0px';bd.style.width='100%';bd.style.height='100%';bd.style.backgroundColor='#0b0e14';"
+    b"c.style.position='fixed';c.style.left=hox+'px';c.style.top=hoy+'px';c.style.margin='0px';"
+    b"c.style.webkitTransformOrigin='0 0';c.style.webkitTransform='scale('+hs+')';"
+    b"})()"
+)
 
 
 def u30(value: int) -> bytes:
@@ -77,8 +132,6 @@ def find_abc(swf: bytes):
         end = pos + length
         if tag == 82:
             zero = swf.index(0, data + 4, end)
-            # The byte before the six-byte extended tag header is not useful,
-            # but the 4-byte LE size follows the 2-byte tag code at pos - 6.
             return zero + 1, end, pos - 4
         if tag == 0:
             break
@@ -87,27 +140,35 @@ def find_abc(swf: bytes):
 
 
 def build_abc(abc: bytes, trace: bool = False, zoom_probe: bool = False) -> bytes:
-    """Apply the pinned minimal ABC edits and return the new ABC bytes."""
+    """Apply the minimal ABC edits and return the new ABC bytes."""
     old_string_count = 236
     old_multiname_count = 181
     strings_end = 2790
     multiname_count_pos = 2895
     multiname_end = 3504
 
-    # Pool count fields have the same encoded width before/after our additions.
+    # Pool count fields have the same 2-byte u30 width before/after our additions.
     assert abc[18:20] == u30(old_string_count) == bytes.fromhex("ec01")
     assert abc[multiname_count_pos:multiname_count_pos + 2] == u30(old_multiname_count) == bytes.fromhex("b501")
 
-    # Appended strings retain every original string's index. Index 238 is an
-    # explicitly pooled empty string for stage.align = "" (centered).
-    new_strings = [b"noScale" if zoom_probe else b"showAll", b"enterFrame", b"", b"align", b"scaleMode"]
+    # Appended strings retain every original string index.
+    # For zoom_probe, stage.scaleMode = "noScale" + stage.align = "TL" anchors
+    # Stage (0,0) strictly to the top-left of the client area on every resize.
+    new_strings = [
+        b"noScale" if zoom_probe else b"showAll",  # 236
+        b"enterFrame",                             # 237
+        b"TL" if zoom_probe else b"",              # 238
+        b"align",                                  # 239
+        b"scaleMode",                              # 240
+        b"resize",                                 # 241
+    ]
     strings_index = old_string_count
+    eval_index = None
     js_index = None
     if zoom_probe:
-        js = b"(function(){var o=document.getElementsByTagName('object'),e=document.getElementById('flashgame1');if(!e&&!o.length){return;}var w=window.innerWidth-16,h=window.innerHeight-39;var s=Math.min(w/940,h/590);var tw=940*s,th=590*s,ox=(w-tw)/2;var b=document.getElementById('left_box');if(b){b.style.width=tw+'px';b.style.height=th+'px';b.style.marginLeft=ox+'px';b.style.overflow='visible';}if(e){e.style.width=tw+'px';e.style.height=th+'px';}for(var i=0;i<o.length;i++){o[i].style.width=tw+'px';o[i].style.height=th+'px';o[i].setAttribute('width',tw);o[i].setAttribute('height',th);}var f=document.getElementById('flashgame');if(f){f.setAttribute('width',tw);f.setAttribute('height',th);}})()"
         new_strings.append(b"eval")
         eval_index = strings_index + len(new_strings) - 1
-        new_strings.append(js)
+        new_strings.append(VIEWPORT_FIT_JS)
         js_index = strings_index + len(new_strings) - 1
     string_blob = b"".join(u30(len(s)) + s for s in new_strings)
 
@@ -116,22 +177,60 @@ def build_abc(abc: bytes, trace: bool = False, zoom_probe: bool = False) -> byte
         return bytes([7]) + u30(1) + u30(name_index)
 
     mn_enter_frame = old_multiname_count       # 181
-    mn_align = old_multiname_count + 1          # 182
+    mn_align = old_multiname_count + 1         # 182
     mn_scale_mode = old_multiname_count + 2    # 183
     multiname_blob = qname(strings_index + 1) + qname(strings_index + 3) + qname(strings_index + 4)
     mn_eval = None
     if zoom_probe:
-        mn_eval = old_multiname_count + 3
+        mn_eval = old_multiname_count + 3      # 184
         multiname_blob += qname(eval_index)
 
-    stage_mn = 67
-    html_field_mn = 6
-    window_mn = 107
-    on_deactivate_mn = 24
-    add_event_listener_mn = 84
-    str_show_all = strings_index       # 236
+    # Existing verified multiname indices in zmair.swf:
+    html_field_mn = 6       # zmair:html
+    on_deactivate_mn = 24   # zmair:onDeactivate
+    stage_mn = 67           # stage
+    x_mn = 72               # x
+    width_mn = 73           # width
+    y_mn = 74               # y
+    height_mn = 75          # height
+    add_event_listener_mn = 84  # addEventListener
+    stage_width_mn = 85     # stageWidth
+    stage_height_mn = 86    # stageHeight
+    window_mn = 107         # window
+
+    str_scale_mode = strings_index       # 236
     str_enter_frame = strings_index + 1  # 237
-    str_empty = strings_index + 2      # 238
+    str_align = strings_index + 2        # 238
+    str_resize = strings_index + 5       # 241
+
+    zoom_block = b""
+    if zoom_probe:
+        js_call = (
+            b"\x60" + u30(html_field_mn)       # getlex html
+            + b"\x66" + u30(window_mn)         # getproperty window
+            + b"\x2c" + u30(js_index)          # pushstring VIEWPORT_FIT_JS
+            + b"\x4f" + u30(mn_eval) + u30(1)  # callpropvoid eval (1)
+        )
+        window_guard = (
+            b"\x60" + u30(html_field_mn)       # getlex html
+            + b"\x66" + u30(window_mn)         # getproperty window
+            + b"\x12" + len(js_call).to_bytes(3, "little", signed=True)  # iffalse -> skip js_call
+            + js_call
+        )
+        html_sync = (
+            # html.x = 0; html.y = 0;
+            b"\x60" + u30(html_field_mn) + b"\x24\x00\x61" + u30(x_mn)
+            + b"\x60" + u30(html_field_mn) + b"\x24\x00\x61" + u30(y_mn)
+            # html.width = stage.stageWidth; html.height = stage.stageHeight;
+            + b"\x60" + u30(html_field_mn) + b"\x60" + u30(stage_mn) + b"\x66" + u30(stage_width_mn) + b"\x61" + u30(width_mn)
+            + b"\x60" + u30(html_field_mn) + b"\x60" + u30(stage_mn) + b"\x66" + u30(stage_height_mn) + b"\x61" + u30(height_mn)
+            + window_guard
+        )
+        zoom_block = (
+            b"\x60" + u30(html_field_mn)       # getlex html
+            + b"\x12" + len(html_sync).to_bytes(3, "little", signed=True)  # iffalse -> returnvoid
+            + html_sync
+        )
 
     # New onDeactivate body. Original was d030d0660a1200000047 (10 bytes).
     handler = (
@@ -139,37 +238,34 @@ def build_abc(abc: bytes, trace: bool = False, zoom_probe: bool = False) -> byte
         + (
             b"\x60" + u30(47) + b"\xd0\x66" + u30(stage_mn) + b"\x66" + u30(mn_scale_mode) + b"\x4f" + u30(94) + u30(1)
             if trace else b""
-        )                                         # optional Log.WriteLog(stage.scaleMode)
+        )
         + b"\xd0\x66" + u30(stage_mn)            # this.stage
-        + b"\x2c" + u30(str_show_all)            # "showAll"
+        + b"\x2c" + u30(str_scale_mode)          # "noScale" or "showAll"
         + b"\x61" + u30(mn_scale_mode)           # .scaleMode =
         + b"\xd0\x66" + u30(stage_mn)            # this.stage
-        + b"\x2c" + u30(str_empty)               # ""
+        + b"\x2c" + u30(str_align)               # "TL" or ""
         + b"\x61" + u30(mn_align)                # .align =
-        + (
-            # html.width = stage.nativeWindow.width; html.height = stage.nativeWindow.height
-            b"\x60\x06\x60\x43\x66\x44\x66\x49\x61\x49"
-            + b"\x60\x06\x60\x43\x66\x44\x66\x4b\x61\x4b"
-            + b"\x60" + u30(html_field_mn) + b"\x66" + u30(window_mn) + b"\x2c" + u30(js_index) + b"\x4f" + u30(mn_eval) + u30(1)
-            if zoom_probe else b""
-        )                                         # fit HTMLLoader to Stage, then evaluate display helper
+        + zoom_block
         + b"\x47"                                # returnvoid
     )
 
-    # Constructor: append registration of our existing handler as Stage
-    # ENTER_FRAME listener immediately before its final returnvoid.
-    # Existing deactivate and move listeners remain untouched.
+    # Constructor: register handler on both Stage.ENTER_FRAME and Stage.RESIZE
+    # immediately before its final returnvoid.
     old_ctor_start, old_ctor_end = 5484, 5732
     old_ctor = abc[old_ctor_start:old_ctor_end]
     assert len(old_ctor) == 248 and old_ctor[-1] == 0x47
     extra_registration = (
         b"\xd0\x66" + u30(stage_mn)              # getlocal0; getproperty stage
-        + b"\x2c" + u30(str_enter_frame)          # pushstring "enterFrame"
-        + b"\xd0\x66" + u30(on_deactivate_mn)     # getlocal0; getproperty onDeactivate
+        + b"\x2c" + u30(str_enter_frame)         # pushstring "enterFrame"
+        + b"\xd0\x66" + u30(on_deactivate_mn)    # getlocal0; getproperty onDeactivate
+        + b"\x4f" + u30(add_event_listener_mn) + u30(2)  # callpropvoid addEventListener, 2
+        + b"\xd0\x66" + u30(stage_mn)            # getlocal0; getproperty stage
+        + b"\x2c" + u30(str_resize)              # pushstring "resize"
+        + b"\xd0\x66" + u30(on_deactivate_mn)    # getlocal0; getproperty onDeactivate
         + b"\x4f" + u30(add_event_listener_mn) + u30(2)  # callpropvoid addEventListener, 2
     )
     new_ctor = old_ctor[:-1] + extra_registration + b"\x47"
-    assert len(extra_registration) == 12 and len(new_ctor) == 260
+    assert len(extra_registration) == 24 and len(new_ctor) == 272
 
     old_handler_start, old_handler_end = 4317, 4327
     assert abc[old_handler_start:old_handler_end] == bytes.fromhex("d030d0660a1200000047")
@@ -182,9 +278,9 @@ def build_abc(abc: bytes, trace: bool = False, zoom_probe: bool = False) -> byte
         (multiname_count_pos, multiname_count_pos + 2, u30(old_multiname_count + (4 if zoom_probe else 3))),
         (multiname_end, multiname_end, multiname_blob),
         (4312, 4313, u30(2)),                         # handler max_stack: 1 -> 2
-        (4316, 4317, u30(len(handler))),             # handler code_length
+        (4316, 4317, u30(len(handler))),              # handler code_length
         (old_handler_start, old_handler_end, handler),
-        (5482, 5484, u30(len(new_ctor))),            # ctor code_length: 248 -> 260
+        (5482, 5484, u30(len(new_ctor))),             # ctor code_length: 248 -> 272
         (old_ctor_start, old_ctor_end, new_ctor),
     ]
     edits.sort(key=lambda item: (item[0], item[1]))
@@ -225,7 +321,7 @@ def main(argv: list[str]) -> int:
     dst.parent.mkdir(parents=True, exist_ok=True)
     dst.write_bytes(out)
     print(f"patched wrapper {len(raw)} -> {len(out)} bytes")
-    print(f"ABC {len(abc)} -> {len(new_abc)} bytes; constructor 248 -> 260 bytes")
+    print(f"ABC {len(abc)} -> {len(new_abc)} bytes; constructor 248 -> 272 bytes")
     print(f"SHA256 {hashlib.sha256(out).hexdigest().upper()}")
     return 0
 

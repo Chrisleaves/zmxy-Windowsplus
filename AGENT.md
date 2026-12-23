@@ -33,7 +33,7 @@
 - **禁止硬编码工具链位置**：
   - 编译器（如 `csc.exe`）、Python、外部依赖等应通过系统环境变量、`PATH` 或标准框架目录动态探测，并支持显式覆盖。
 - **历史遗留清理原则**：
-  - 当前仓库早期实验代码中仍存在部分历史硬编码（例如 `tools/build.ps1`、`tools/deploy-runtime.ps1` 中的 `F:\zmxy\zmxyol\app` 路径，以及 `tools/patch-wrapper.py` 中的固定边框余量等）。后续修改或重构涉及相关模块时，必须优先消除这些硬编码，**严禁再引入任何新的硬编码**。
+  - 早期版本中写死在 `tools/build.ps1`、`tools/deploy-runtime.ps1`、`tools/patch-wrapper.py` 及外部 `appmove` 中的路径与像素硬编码均已清理；后续任何新增或重构代码都必须继续保持零硬编码，**严禁再引入任何新的硬编码**。
 
 ### 3. 严禁未经允许擅自执行 Git 提交与 GitHub 远程推送
 - **默认禁止写仓库历史与远程操作**：
@@ -50,18 +50,18 @@
 
 - **项目目标**：为 4399 造梦西游 online（Adobe AIR 微端）提供非侵入式窗口缩放与显示适配工具。
 - **仓库核心结构**：
+  - `appmove/`：项目树初始化、原版微端迁移（逐文件 SHA-256 校验）与系统默认安装残留清理脚本。
   - `src/WindowsPlus/`：Windows 端启动器/窗口样式增强源码（C#）。
+  - `tools/resolve-app.ps1`：跨机器通用的原版 `app` 与 Python 动态路径解析辅助脚本。
   - `tools/build.ps1`：编译 `windowsplus.exe` 并派生补丁外壳。
-  - `tools/patch-wrapper.py`：仅针对隔离副本中的外壳显示层生成派生 `zmair-viewport.swf`。
+  - `tools/patch-wrapper.py`：仅针对隔离副本中的外壳显示层生成派生 `zmair-viewport.swf`（支持专题首页与 Flash 游戏页的动态等比居中缩放）。
   - `tools/deploy-runtime.ps1`：在被 Git 忽略的 `runtime/ZmxyolPlus/` 中生成隔离运行副本（不写入原版 `app`）。
-  - `tools/verify-original.ps1` 与 `baseline.sha256`：校验原版 `app` 的 27 个文件 SHA-256 与基线完全一致。
-  - `docs/constraints.md`、`docs/baseline.md`：项目早期范围约束与基线指纹记录。
+  - `tools/verify-original.ps1` 与本机动态基线（`runtime/original-app.baseline.sha256`）：校验当前机器的原版 `app` 全部文件 SHA-256 未被改动。
+  - `docs/constraints.md`、`docs/baseline.md`：项目范围约束与参考基线指纹记录。
   - `AGENT.md`（本文件）：面向 Agent 与协作者的最高级别行为约束与记忆文档（纳入 Git 追踪）。
-- **当前已知待完善方向**（参考 `README.md`）：
-  1. 消除构建/部署脚本及缩放逻辑中的全部硬编码（路径、分辨率、DPI、边框余量），实现任意电脑下载即用。
-  2. 解决登录后 4399 专题首页无裁切放大问题。
-  3. 完整修复窗口从最大化缩小/拖拽后再次放大时的重新适配问题。
-  4. 在多分辨率、多 DPI 及多显示器环境下验证显示等比缩放与鼠标点击坐标映射。
+- **持续优化方向**（参考 `README.md`）：
+  1. 持续打磨多显示器跨 DPI 切换与不同纵横比下的前端显示体验。
+  2. 持续验证战斗过程、键盘/输入法、支付弹窗等边缘交互场景。
 
 ---
 
