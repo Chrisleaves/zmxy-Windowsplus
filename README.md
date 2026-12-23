@@ -1,66 +1,59 @@
 # windowsplus
 
-Non-invasive large-window adapter for the installed Zmxyol (4399 造梦西游online)
-Adobe AIR launcher.
+针对 4399 造梦西游 online Adobe AIR 微端的非侵入式窗口适配实验项目。
 
-> **Experimental / work in progress.** This repository contains our own
-> launcher-side code and notes only. It does not redistribute the game or the
-> modified runtime. The current build works on the tested machine for the Flash
-> game selection screen, but is not yet a finished general-purpose release.
+> **实验版本 / 开发中。** 本仓库只包含自行编写的启动器外壳补丁源码、脚本和设计记录，不包含也不分发游戏本体或修改后的运行文件。当前版本只在测试机上验证了 Flash 游戏选择界面的放大；还不是稳定、通用的正式版本。
 
-## Hard constraints
+## 项目约束
 
-- `F:\zmxy\zmxyol\app` is read-only input. Never edit, replace, or delete its files.
-- Game content is a black box: no game SWF/HTML/asset/network/gameplay changes.
-- No changes to saves, cookies, login state, preferences, or statistics.
-- No account login or automated input in tests.
-- All generated files, logs, copies, and build products live in this repository's
-  ignored directories.
-- Disabling or removing windowsplus must leave the official launcher untouched.
+- `F:\zmxy\zmxyol\app` 是只读输入，不修改、替换或删除其中任何文件。
+- 游戏内容保持黑盒：不修改游戏 SWF、HTML、资源、网络数据或游戏逻辑。
+- 不修改存档、Cookie、登录状态、偏好设置或统计信息。
+- 测试过程不登录账号、不自动输入账号密码。
+- 生成的文件、日志、副本和构建产物只写入本项目内被 Git 忽略的目录。
+- 停用或删除 windowsplus 后，官方启动器与桌面快捷方式保持原样。
 
-## Usage
+## 当前用法
 
-Run `dist\windowsplus.exe` from a new terminal or double-click it. The helper
-starts `runtime\ZmxyolPlus\zmxy_online.exe` (an isolated copy) and maximizes the
-window. The original `app` directory is never touched. If a window is already
-open, close it first and start through windowsplus again.
+运行 `dist\windowsplus.exe`（可在资源管理器双击，或在终端中启动）。它会：
 
-To rebuild from source:
+1. 启动隔离副本 `runtime\ZmxyolPlus\zmxy_online.exe`，不写入原始 `app`。
+2. 给 AIR 窗口启用 Windows 的拖动缩放与最大化按钮，并最大化窗口。
+3. 将 AIR 内的 HTML 容器适配到窗口大小。
+4. 进入具体 Flash 游戏页后，按可用区域等比放大 Flash 嵌入容器并居中显示。
+
+如果已有一个普通窗口，请先关闭它，再通过 windowsplus 重新启动。
+
+## 从源码构建
+
+需要 Windows、Git、Python，以及系统自带的 .NET Framework C# 编译器。当前脚本包含测试机的本地 `F:\` 路径。
 
 ```powershell
 .\tools\build.ps1
 .\tools\deploy-runtime.ps1 -Force
+.\tools\verify-original.ps1
 ```
 
-The original wrapper binary is kept byte-for-byte as `zmair-original.swf` in
-the generated runtime. Only a derived copy (`zmair.swf`) receives the viewport
-patch. The wrapper still performs the original login, navigation and payment
-handling.
+`deploy-runtime.ps1` 只会在项目的 `runtime` 目录中生成副本：
 
-## Verified
+- `zmair-original.swf`：原版外壳的逐字节副本，仅作保留和对照。
+- `zmair.swf`：由 `tools\patch-wrapper.py` 从原版派生出的窗口适配副本。
 
-- Window style is resizable/maximizable; AIR window maximizes to the screen.
-- After entering a Flash game, its embed is fitted to the available viewport
-  and centered with a uniform scale (no distortion). A real mouse click on
-  the enlarged "单人游戏" opened its submenu, confirming pointer mapping.
-- Original `app` SHA-256 manifest remains unchanged after tests.
+登录、页面导航、支付等逻辑仍由原版 4399 外壳自身处理。`dist/`、`runtime/`、`tmp/` 均不纳入 Git。
 
-## Known limits
+## 已实现并验证
 
-- The layout fit is calibrated for the tested 2560x1440 display at 125% DPI.
-  Other DPI settings may require recalibration of the frame allowance.
-- The logged-in 4399 portal homepage still renders at its original 940x590
-  size centered in the enlarged window. Scaling the homepage without clipping
-  is still unresolved.
-- Restoring/shrinking the window and then enlarging it again is not fully
-  validated; re-maximizing works with the native window API, but interactive
-  restore/re-maximize still needs a reliable fix and a real-input regression test.
-- Input was verified only through the enlarged game selection menu and its
-  "单人游戏" submenu. Full login, gameplay, keyboard/IME, payment popups and
-  multi-monitor behavior were not exhaustively tested.
-- Build/deploy scripts currently contain local F:\ paths from the test machine.
-- The original outer updater is not used by windowsplus; run the official
-  shortcut when an official update is desired. After an update, rerun
-  `deploy-runtime.ps1 -Force`.
-- This is a derivate-wrapper display patch. It changes no game SWF, game logic,
-  network data, cookies, saves or preferences. No login was performed in tests.
+- AIR 窗口能够启用可调整边框和最大化按钮，并最大化到桌面。
+- 进入具体 Flash 游戏页后，游戏显示区域从原始约 `940×590` 等比放大到约 `1722×1081`（当前 2560×1440、125% DPI 环境实测约 1.83 倍），居中且没有非等比拉伸。
+- 用真实鼠标点击放大后的“单人游戏”，能够打开“新的开始／继续游戏／取消”子菜单，说明放大后的菜单点击坐标映射有效。
+- 测试后原始 `app` 的 27 个文件 SHA-256 与基线完全一致。
+
+## 已知问题与限制
+
+- **专题首页尚未放大。** 登录后的 4399 专题首页仍按原始 940×590 居中显示，在最大化窗口中会留有较大白边；首页无裁切放大仍未解决。
+- **缩小后再次放大还未完整验收。** 使用 Windows 原生窗口命令从最大化还原到 `1196×786`，再最大化能够恢复到 `2580×1400`；但用户实际点击标题栏按钮或拖动缩小后的重新适配仍存在未解决问题，需要继续修复。
+- 当前布局适配只在 `2560×1440`、125% DPI 下实测，其他分辨率和缩放比例可能需要重新校准边框余量。
+- 输入只验证到放大的游戏选择菜单及“单人游戏”子菜单。完整登录、真正进入战斗、键盘、输入法、支付弹窗、最小化恢复、多显示器均未完整测试。
+- windowsplus 不经过原版外层更新器。需要官方更新时请使用原版快捷方式；更新完成后需重新运行 `deploy-runtime.ps1 -Force`。
+- 这是对隔离副本中 AIR 外壳的显示层补丁，不修改游戏 SWF、网络数据、Cookie、存档或偏好设置。测试中没有登录账号，也没有写入玩家数据。
+- 构建和部署脚本目前写死了测试机的 `F:\zmxy\...` 路径，其他目录部署前需调整脚本或传入对应参数。
