@@ -1,0 +1,17 @@
+# Generated / local-only material. Never commit copied game runtimes or user data.
+/runtime/
+/dist/
+/tmp/
+/backups/
+/captures/
+/logs/
+*.log
+*.png
+*.bin
+*.swf
+*.exe
+*.dll
+*.pdb
+__pycache__/
+*.pyc
+
