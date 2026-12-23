@@ -35,5 +35,5 @@ $python = Get-Command python.exe -ErrorAction SilentlyContinue
 if (-not $python) { throw 'python.exe not found on PATH (needed by tools\patch-wrapper.py).' }
 $originalSwf = 'F:\zmxy\zmxyol\app\zmair.swf'
 $patchedSwf = Join-Path $dist 'zmair-viewport.swf'
-& $python.Source -B -X utf8 (Join-Path $root 'tools\patch-wrapper.py') $originalSwf $patchedSwf
+& $python.Source -B -X utf8 (Join-Path $root 'tools\patch-wrapper.py') $originalSwf $patchedSwf zoom
 if ($LASTEXITCODE -ne 0) { throw "Wrapper patch build failed: $LASTEXITCODE" }
