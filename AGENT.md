@@ -10,10 +10,10 @@
 ### 1.【最高优先级 / 重点】严禁修改游戏内容与用户数据，仅允许前端窗口显示层改动
 本项目的唯一定位是**非侵入式前端窗口显示适配补丁**，必须严格守住以下边界：
 
-- **绝对禁止触碰游戏内容**：
-  - 严禁修改、替换、删除原版游戏 `app` 目录中的任何文件；原版 `app` 始终作为**只读输入**（仅允许读取、计算 SHA-256 校验以及复制到本仓库被忽略的隔离目录中派生运行）。
+- **绝对禁止触碰游戏内容与核心主程序**：
   - 严禁修改任何实际游戏 SWF、游戏玩法逻辑、数值、资源、关卡、地图、网络请求或服务端响应数据。
-  - 严禁向游戏进程注入逻辑代码、挂载调试器干预游戏逻辑或篡改原版核心流程。
+  - 严禁修改、替换或篡改 `zmxy_online.exe`、`Adobe AIR.dll` 等核心可执行程序/运行库，严禁向游戏进程注入逻辑代码或挂载调试器干预游戏逻辑。
+  - 对原版 `zmxyol\app` 目录，**仅允许**在建立完整原版文件备份与全目录 SHA-256 基线、且提供一键无损卸载回滚（`卸载补丁.bat`）的前提下，可逆替换纯前端窗口壳 `zmair.swf` 与 `META-INF\AIR\application.xml` 的窗口缩放属性标签（`<maximizable>` / `<resizable>`）；卸载后原版目录必须 100% 逐字节恢复并通过 SHA-256 校验。
 - **绝对禁止触碰用户数据**：
   - 严禁读取、修改、写入、劫持或清理玩家账号、密码、Cookie、登录态、存档、本地偏好设置、统计/遥测数据或支付/充值弹窗逻辑。
   - 测试与调试过程中不得自动输入账号密码，不得以修改玩家数据的方式绕过流程。
@@ -50,13 +50,14 @@
 
 - **项目目标**：为 4399 造梦西游 online（Adobe AIR 微端）提供非侵入式窗口缩放与显示适配工具。
 - **仓库核心结构**：
+  - `构建并注入补丁.bat`：一键入口（调用 `tools/install-patch.ps1`，依次执行环境检查、原版 SHA-256 备份、前端窗口壳构建与可逆注入，并动态生成 git-ignored 的 `卸载补丁.bat`）。
   - `appmove/`：项目树初始化、原版微端迁移（逐文件 SHA-256 校验）与系统默认安装残留清理脚本。
-  - `src/WindowsPlus/`：Windows 端启动器/窗口样式增强源码（C#）。
+  - `src/WindowsPlus/`：可选 Windows 启动器/窗口样式增强源码（C#）。
   - `tools/resolve-app.ps1`：跨机器通用的原版 `app` 与 Python 动态路径解析辅助脚本。
-  - `tools/build.ps1`：编译 `windowsplus.exe` 并派生补丁外壳。
-  - `tools/patch-wrapper.py`：仅针对隔离副本中的外壳显示层生成派生 `zmair-viewport.swf`（支持专题首页与 Flash 游戏页的动态等比居中缩放）。
-  - `tools/deploy-runtime.ps1`：在被 Git 忽略的 `runtime/ZmxyolPlus/` 中生成隔离运行副本（不写入原版 `app`）。
-  - `tools/verify-original.ps1` 与本机动态基线（`runtime/original-app.baseline.sha256`）：校验当前机器的原版 `app` 全部文件 SHA-256 未被改动。
+  - `tools/check-env.ps1`：构建与注入前的全项环境检查脚本（只读）。
+  - `tools/install-patch.ps1` / `tools/uninstall-patch.ps1`：带全目录 SHA-256 备份的前端壳可逆注入与一键无损回滚清理脚本。
+  - `tools/build.ps1` / `tools/deploy-runtime.ps1` / `tools/verify-original.ps1`：可选隔离运行时构建、部署与本机基线校验脚本。
+  - `tools/patch-wrapper.py`：仅针对前端显示层生成派生 `zmair-viewport.swf`（默认原版窗口大小启动，支持专题首页与 Flash 游戏页的动态等比居中缩放）。
   - `docs/constraints.md`、`docs/baseline.md`：项目范围约束与参考基线指纹记录。
   - `AGENT.md`（本文件）：面向 Agent 与协作者的最高级别行为约束与记忆文档（纳入 Git 追踪）。
 - **持续优化方向**（参考 `README.md`）：

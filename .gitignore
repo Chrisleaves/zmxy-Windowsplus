@@ -5,6 +5,7 @@
 /backups/
 /captures/
 /logs/
+/卸载补丁.bat
 *.log
 *.png
 *.bin
