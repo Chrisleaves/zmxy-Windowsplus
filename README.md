@@ -3,6 +3,11 @@
 Non-invasive large-window adapter for the installed Zmxyol (4399 造梦西游online)
 Adobe AIR launcher.
 
+> **Experimental / work in progress.** This repository contains our own
+> launcher-side code and notes only. It does not redistribute the game or the
+> modified runtime. The current build works on the tested machine for the Flash
+> game selection screen, but is not yet a finished general-purpose release.
+
 ## Hard constraints
 
 - `F:\zmxy\zmxyol\app` is read-only input. Never edit, replace, or delete its files.
@@ -35,7 +40,6 @@ handling.
 ## Verified
 
 - Window style is resizable/maximizable; AIR window maximizes to the screen.
-- Portal HTML scales inside the AIR host.
 - After entering a Flash game, its embed is fitted to the available viewport
   and centered with a uniform scale (no distortion). A real mouse click on
   the enlarged "单人游戏" opened its submenu, confirming pointer mapping.
@@ -45,6 +49,16 @@ handling.
 
 - The layout fit is calibrated for the tested 2560x1440 display at 125% DPI.
   Other DPI settings may require recalibration of the frame allowance.
+- The logged-in 4399 portal homepage still renders at its original 940x590
+  size centered in the enlarged window. Scaling the homepage without clipping
+  is still unresolved.
+- Restoring/shrinking the window and then enlarging it again is not fully
+  validated; re-maximizing works with the native window API, but interactive
+  restore/re-maximize still needs a reliable fix and a real-input regression test.
+- Input was verified only through the enlarged game selection menu and its
+  "单人游戏" submenu. Full login, gameplay, keyboard/IME, payment popups and
+  multi-monitor behavior were not exhaustively tested.
+- Build/deploy scripts currently contain local F:\ paths from the test machine.
 - The original outer updater is not used by windowsplus; run the official
   shortcut when an official update is desired. After an update, rerun
   `deploy-runtime.ps1 -Force`.
